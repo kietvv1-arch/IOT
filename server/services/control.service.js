@@ -24,9 +24,10 @@ class ControlService {
     this.stateService.registerCommand(normalized, source, "QUEUED");
 
     try {
-      await this.commandTransport.publishCommand(normalized, source);
-      this.stateService.markCommandStatus("SENT");
-      this.logger.info("Control command sent", { command: normalized, source });
+      const result = await this.commandTransport.publishCommand(normalized, source);
+      const status = result?.queued ? "QUEUED" : "SENT";
+      this.stateService.markCommandStatus(status);
+      this.logger.info("Control command accepted", { command: normalized, source, status });
       return normalized;
     } catch (error) {
       this.stateService.markCommandStatus("FAILED");

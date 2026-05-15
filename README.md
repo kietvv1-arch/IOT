@@ -1,71 +1,24 @@
 # Smart Tarp IoT System
 
-Kien truc hien tai:
+Kien truc hien tai theo firmware:
 
 ```text
-React Dashboard <-> Node.js REST + Socket.IO <-> ESP32 HTTP WebServer
+ESP32 <-> HiveMQ Cloud MQTT <-> Node.js MQTT bridge + Socket.IO <-> React Dashboard
 ```
 
-Khong dung MQTT broker. ESP32 tu mo HTTP server trong firmware, Node.js goi truc tiep vao ESP32 de lay telemetry va gui lenh dieu khien.
+ESP32 khong mo HTTP server. Firmware `firmware/smart_tarp.ino` publish telemetry len MQTT va subscribe topic dieu khien. Backend Node.js subscribe MQTT de luu state, day realtime sang frontend bang Socket.IO, va gui lenh tu dashboard ve ESP32 qua MQTT.
 
-## Luong du lieu
+## MQTT topics
 
-1. ESP32 doc cam bien mua, anh sang, gio va trang thai cong tac hanh trinh.
-2. ESP32 expose HTTP API:
-   - `GET /api/state`
-   - `POST /api/control`
-3. Node.js poll `GET /api/state` theo `ESP32_POLL_INTERVAL_MS`.
-4. Node.js push state realtime sang React bang Socket.IO.
-5. React gui lenh ve Node.js qua `POST /api/control`.
-6. Node.js forward lenh sang ESP32 qua `POST {ESP32_BASE_URL}/api/control`.
-
-## Source
+Firmware dang dung:
 
 ```text
-firmware/smart_tarp.ino              ESP32 firmware + HTTP WebServer
-server/server.js                     Node.js backend
-server/services/esp-direct.service.js Ket noi truc tiep toi ESP32 HTTP API
-client/src/                          React dashboard
-```
-
-## Cau hinh server
-
-Sua `server/.env`:
-
-```env
-PORT=4000
-NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
-ESP32_BASE_URL=http://172.20.10.10
-ESP32_POLL_INTERVAL_MS=1000
-ESP32_REQUEST_TIMEOUT_MS=2500
-```
-
-`ESP32_BASE_URL` phai la IP that cua ESP32 trong cung mang WiFi voi may chay Node.js.
-
-Firmware dang cau hinh IP tinh:
-
-```text
-ESP32 IP: 172.20.10.10
-Gateway: 172.20.10.1
-Subnet: 255.255.255.240
-DNS: 8.8.8.8
-```
-
-Neu router cua ban khac dai mang, doi `STATIC_IP`, `GATEWAY_IP`, `SUBNET_MASK`, `DNS_IP` trong `firmware/smart_tarp.ino`, sau do doi `ESP32_BASE_URL` trong `server/.env` cho trung.
-
-## API Node.js
-
-```http
-GET /api/state
-GET /api/history
-POST /api/control
-```
-
-Body gui lenh:
-
-```json
-{"command":"OPEN"}
+smart_tarp/sensor/rain      payload: {"detected":true,"raw":1,"at":123}
+smart_tarp/sensor/light     payload: {"raw":3000,"percent":73.2,"isNight":false,"at":123}
+smart_tarp/sensor/wind      payload: {"raw":900,"voltage":0.72,"speed":12.4,"at":123}
+smart_tarp/status/mode      payload: {"mode":"AUTO","at":123}
+smart_tarp/status/tarp      payload: {"tarpState":"OPEN","motorState":"STOPPED","limitOpen":true,...}
+smart_tarp/control/cmd      payload: {"command":"OPEN"}
 ```
 
 Lenh hop le:
@@ -76,23 +29,55 @@ CLOSE
 STOP
 AUTO_ON
 AUTO_OFF
+AUTO_TOGGLE
 ```
 
-## API ESP32
+## Cau hinh
 
-```http
-GET http://<esp32-ip>/api/state
-POST http://<esp32-ip>/api/control
+Sua `server/.env` de khop voi firmware:
+
+```env
+PORT=4000
+NODE_ENV=development
+CORS_ORIGIN=*
+MQTT_BROKER_URL=mqtts://57eadc1e93784fcc8ae741e9e0119ce7.s1.eu.hivemq.cloud:8883
+MQTT_CLIENT_ID=smart-tarp-server
+MQTT_USERNAME=admin
+MQTT_PASSWORD=Admin123
+MQTT_TOPIC_RAIN=smart_tarp/sensor/rain
+MQTT_TOPIC_LIGHT=smart_tarp/sensor/light
+MQTT_TOPIC_WIND=smart_tarp/sensor/wind
+MQTT_TOPIC_MODE=smart_tarp/status/mode
+MQTT_TOPIC_TARP=smart_tarp/status/tarp
+MQTT_TOPIC_COMMAND=smart_tarp/control/cmd
+MQTT_OFFLINE_TIMEOUT_MS=8000
+MQTT_MAX_QUEUED_COMMANDS=20
 ```
 
-Vi du:
+Neu doi HiveMQ host/user/password/topic trong firmware thi doi tuong ung trong `server/.env`. Khi broker MQTT dang reconnect, backend se tam xep hang toi da `MQTT_MAX_QUEUED_COMMANDS` lenh de frontend khong bi loi gui lenh do mat ket noi ngan.
 
-```powershell
-Invoke-RestMethod -Uri http://172.20.10.10/api/state
-Invoke-RestMethod -Method Post -Uri http://172.20.10.10/api/control -ContentType "application/json" -Body '{"command":"OPEN"}'
+## Phan cung
+
+Ket noi mac dinh trong firmware:
+
+```text
+Rain sensor DO        -> GPIO 33
+LDR analog divider    -> GPIO 34
+Wind DC generator ADC -> GPIO 35
+Limit OPEN            -> GPIO 18
+Limit CLOSE           -> GPIO 19
+Button OPEN           -> GPIO 21
+Button CLOSE          -> GPIO 22
+Button AUTO           -> GPIO 23
+L298N IN1             -> GPIO 26
+L298N IN2             -> GPIO 27
+L298N ENA             -> GPIO 25
+GND ESP32             -> GND chung cam bien + L298N
 ```
 
-## Chay chuong trinh
+Cam bien gio tu che: motor DC 5V tao dien ap, qua diode 1N4007, tu 10uF loc nhieu, dien tro 10k keo xuong GND, diem do dua vao GPIO 35. Dien ap vao ADC ESP32 phai <= 3.3V.
+
+## Chay he thong
 
 Backend:
 
@@ -112,14 +97,27 @@ npm run dev
 
 Firmware:
 
-1. Mo `firmware/smart_tarp.ino` bang Arduino IDE.
-2. Chon board ESP32 va COM port.
-3. Flash len ESP32.
-4. Mo Serial Monitor de xem IP ESP32.
-5. Cap nhat IP do vao `server/.env`.
+1. Cai thu vien Arduino: `PubSubClient`.
+2. Mo `firmware/smart_tarp.ino`.
+3. Sua WiFi va MQTT neu can.
+4. Chon board ESP32 va flash.
+5. Mo Serial Monitor 115200 de xem WiFi/MQTT reconnect.
 
 ## Logic auto
 
-- Gio manh `>= WIND_STRONG_THRESHOLD_KMH`: dong bat, uu tien cao nhat.
-- Neu khong gio manh: mo bat khi co mua hoac troi nang.
-- Khi khong co mua, khong nang, khong gio manh: giu trang thai hien tai.
+- AUTO: gio manh `>= WIND_STRONG_THRESHOLD_KMH` thi dong bat, uu tien cao nhat.
+- AUTO: neu khong co gio manh, troi mua hoac nang to thi mo bat.
+- LDR dang cau hinh `LDR_ACTIVE_LOW=true`: ADC cang thap thi anh sang cang manh.
+- MANUAL: nut bam va lenh MQTT uu tien, tu chuyen sang MANUAL khi OPEN/CLOSE/STOP.
+- Cong tac hanh trinh tu ngat motor khi mo/dong het.
+- Motor co guard doi chieu, timeout bao ve, chong doi nut nhan va reconnect WiFi/MQTT.
+
+## Source chinh
+
+```text
+firmware/smart_tarp.ino          ESP32 WiFi + MQTT + motor + sensor logic
+server/server.js                 Express + Socket.IO bootstrap
+server/services/mqtt.service.js  MQTT bridge theo topic firmware
+server/services/state.service.js State store cho dashboard
+client/src/pages/DashboardPage.jsx React dashboard
+```

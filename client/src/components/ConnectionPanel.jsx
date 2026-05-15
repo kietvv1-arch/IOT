@@ -29,8 +29,8 @@ export default function ConnectionPanel({ connections, socketConnected }) {
           <div className="flex items-center gap-3">
             <Router className="h-5 w-5 text-cyan-300" />
             <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Node to ESP32</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">{esp32.baseUrl || "Set ESP32_BASE_URL"}</div>
+              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Node MQTT Broker</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">{esp32.brokerUrl || "Set MQTT_BROKER_URL"}</div>
             </div>
           </div>
           <Badge ok={esp32.connected} label={esp32.connected ? "Online" : "Offline"} />
@@ -39,7 +39,7 @@ export default function ConnectionPanel({ connections, socketConnected }) {
           <div className="flex items-center gap-3">
             <Wifi className="h-5 w-5 text-cyan-300" />
             <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">ESP32 WiFi</div>
+              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">ESP32 MQTT Device</div>
               <div className="text-xs text-slate-500 dark:text-slate-400">RSSI {device.rssi ?? "--"} dBm</div>
             </div>
           </div>

@@ -28,10 +28,13 @@ const createSystemController = ({ stateService, controlService }) => ({
   async sendCommand(req, res, next) {
     try {
       const command = await controlService.dispatch(req.body.command, "rest-api");
+      const lastCommand = stateService.getState().lastCommand;
       res.status(202).json({
         success: true,
-        message: `Command ${command} accepted`,
-        data: stateService.getState().lastCommand
+        message: lastCommand?.status === "QUEUED"
+          ? `Command ${command} queued until MQTT reconnects`
+          : `Command ${command} accepted`,
+        data: lastCommand
       });
     } catch (error) {
       next(error);

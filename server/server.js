@@ -8,19 +8,42 @@ const createSystemRoutes = require("./routes/system.routes");
 const StateService = require("./services/state.service");
 const ControlService = require("./services/control.service");
 const logger = require("./services/logger.service");
-const EspDirectService = require("./services/esp-direct.service");
+const MqttService = require("./services/mqtt.service");
 const initializeSocket = require("./socket");
 
 const bootstrap = async () => {
   const app = express();
   const server = http.createServer(app);
   const stateService = new StateService();
-  const espDirectService = new EspDirectService({ stateService, logger });
-  const controlService = new ControlService({ commandTransport: espDirectService, stateService, logger });
+  const mqttService = new MqttService({ stateService, logger });
+  const controlService = new ControlService({ commandTransport: mqttService, stateService, logger });
   const controller = createSystemController({ stateService, controlService });
 
+  const allowedOrigins = String(process.env.CORS_ORIGIN || "*")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.use(cors({
-    origin: process.env.CORS_ORIGIN || "*"
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      try {
+        const { hostname } = new URL(origin);
+        if (hostname === "localhost" || hostname === "127.0.0.1" || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)) {
+          callback(null, true);
+          return;
+        }
+      } catch (error) {
+        callback(error);
+        return;
+      }
+
+      callback(new Error(`CORS origin not allowed: ${origin}`));
+    }
   }));
   app.use(express.json({ limit: "1mb" }));
 
@@ -59,7 +82,7 @@ const bootstrap = async () => {
     onSocketCommand: (command, source) => controlService.dispatch(command, source)
   });
 
-  espDirectService.start();
+  mqttService.start();
 
   const port = Number(process.env.PORT || 4000);
   server.listen(port, () => {

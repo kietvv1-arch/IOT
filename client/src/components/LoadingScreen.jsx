@@ -6,7 +6,7 @@ export default function LoadingScreen() {
         <div className="font-display text-2xl font-bold uppercase tracking-[0.18em] text-slate-900 dark:text-white">
           Loading Smart Tarp
         </div>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">Fetching current state and waiting for live socket telemetry.</p>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">Fetching current state and waiting for MQTT telemetry.</p>
       </div>
     </div>
   );

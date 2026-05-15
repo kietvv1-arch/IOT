@@ -10,7 +10,7 @@ export default function HeaderBar({ isDark, toggleTheme, socketConnected, lastSe
           Smart Tarp Dashboard
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-          Realtime telemetry and motion control for an ESP32-driven tarp system over direct Node.js HTTP.
+          Realtime telemetry and motion control for an ESP32-driven tarp system over MQTT, REST and Socket.IO.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

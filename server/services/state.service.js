@@ -32,7 +32,9 @@ class StateService extends EventEmitter {
       connections: {
         esp32: {
           connected: false,
-          baseUrl: null,
+          brokerUrl: null,
+          commandTopic: null,
+          stateTopic: null,
           lastConnectedAt: null,
           lastDisconnectedAt: null
         },
@@ -144,8 +146,8 @@ class StateService extends EventEmitter {
   }
 
   updateTarp(payload) {
-    const tarpState = payload.tarpState || payload.state || payload.tarp || this.state.tarp.state;
-    const motorState = payload.motorState || payload.motor || this.state.motor.state;
+    const tarpState = this.normalizeTarpState(payload.tarpState || payload.state || payload.tarp || this.state.tarp.state);
+    const motorState = this.normalizeMotorState(payload.motorState || payload.motor || this.state.motor.state);
 
     this.state.tarp = {
       state: tarpState,
@@ -226,6 +228,34 @@ class StateService extends EventEmitter {
     }
 
     return 0;
+  }
+
+  normalizeTarpState(value) {
+    const normalized = String(value || "").trim().toUpperCase();
+    if (normalized === "CLOSED") {
+      return TARP_STATES.CLOSED;
+    }
+    if (normalized === "CLOSE") {
+      return TARP_STATES.CLOSED;
+    }
+    if (normalized === "STOPPED") {
+      return TARP_STATES.STOPPED;
+    }
+    if (normalized === "STOP") {
+      return TARP_STATES.STOPPED;
+    }
+    return normalized || TARP_STATES.UNKNOWN;
+  }
+
+  normalizeMotorState(value) {
+    const normalized = String(value || "").trim().toUpperCase();
+    if (normalized === "STOPPED") {
+      return "STOPPED";
+    }
+    if (normalized === "STOP") {
+      return "STOPPED";
+    }
+    return normalized || "STOPPED";
   }
 }
 

@@ -36,7 +36,7 @@ const initialState = {
     updatedAt: null
   },
   connections: {
-    esp32: { connected: false, baseUrl: null, lastConnectedAt: null, lastDisconnectedAt: null },
+    esp32: { connected: false, brokerUrl: null, commandTopic: null, stateTopic: null, lastConnectedAt: null, lastDisconnectedAt: null },
     device: { online: false, wifiConnected: false, rssi: null, lastSeenAt: null }
   },
   lastCommand: null,
@@ -169,9 +169,9 @@ export default function DashboardPage() {
               icon={<Gauge className="h-6 w-6" />}
             />
             <StatusCard
-              title="ESP32 Direct"
+              title="MQTT Broker"
               value={connections.esp32.connected ? "CONNECTED" : "OFFLINE"}
-              helper={connections.esp32.baseUrl || "Set ESP32_BASE_URL in server env"}
+              helper={connections.esp32.brokerUrl || "Set MQTT_BROKER_URL in server env"}
               tone={connections.esp32.connected ? "lime" : "red"}
               icon={<Radio className="h-6 w-6" />}
             />
