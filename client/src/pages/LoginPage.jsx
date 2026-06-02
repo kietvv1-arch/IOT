@@ -2,7 +2,6 @@ import { useState } from "react";
 import { LockKeyhole, LogIn, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
 import { login } from "../services/api";
-import InstallAppButton from "../components/InstallAppButton";
 
 export default function LoginPage({ onLogin }) {
   const [username, setUsername] = useState("admin");
@@ -27,9 +26,6 @@ export default function LoginPage({ onLogin }) {
   return (
     <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-8">
       <form onSubmit={handleSubmit} className="glass-panel w-full max-w-md p-6">
-        <div className="mb-5 flex justify-end">
-          <InstallAppButton />
-        </div>
         <div className="mb-6">
           <div className="mb-2 text-xs uppercase tracking-[0.3em] text-cyan-300">Smart Tarp Access</div>
           <h1 className="font-display text-3xl font-bold uppercase tracking-[0.12em] text-slate-900 dark:text-white">

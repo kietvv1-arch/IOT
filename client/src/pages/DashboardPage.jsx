@@ -149,7 +149,7 @@ export default function DashboardPage({ auth, onLogout }) {
   const { sensors, tarp, motor, connections, mode, history, lastCommand, settings } = systemState;
 
   return (
-    <main className="relative z-10 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <main className="relative z-10 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <HeaderBar
           isDark={isDark}
@@ -189,6 +189,14 @@ export default function DashboardPage({ auth, onLogout }) {
             tone={sensors.rainDetected ? "red" : "lime"}
             icon={<CloudRain className="h-6 w-6" />}
           />
+        </section>
+
+        <section className="mt-6 grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
+          <RealtimeChart history={history} />
+          <div className="grid gap-6">
+            <WindGauge value={sensors.windSpeed} />
+            <ConnectionPanel connections={connections} socketConnected={socketConnected} />
+          </div>
         </section>
 
         <section className="mt-6 grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
@@ -240,13 +248,6 @@ export default function DashboardPage({ auth, onLogout }) {
           </div>
         </section>
 
-        <section className="mt-6 grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-          <RealtimeChart history={history} />
-          <div className="grid gap-6">
-            <WindGauge value={sensors.windSpeed} />
-            <ConnectionPanel connections={connections} socketConnected={socketConnected} />
-          </div>
-        </section>
       </div>
     </main>
   );

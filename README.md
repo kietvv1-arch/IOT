@@ -96,43 +96,6 @@ npm install
 npm run dev
 ```
 
-## App dien thoai
-
-Frontend React da duoc cau hinh thanh Progressive Web App (PWA), dung chung API va Socket.IO voi dashboard. App co the mo tren dien thoai trong cung mang LAN de xem telemetry realtime, dang nhap va gui lenh dieu khien theo quyen tai khoan.
-
-Chay ban build on dinh tu backend:
-
-```powershell
-cd client
-npm run build
-cd ..\server
-npm run dev
-```
-
-Tim IP LAN cua may chay server, vi du `192.168.1.20`, sau do mo tren dien thoai:
-
-```text
-http://192.168.1.20:4000
-```
-
-Backend tu phuc vu `client/dist` tai `/` neu frontend da duoc build. Nut **Cai app** se hien tren man hinh dang nhap va header khi trinh duyet cho phep cai:
-
-```text
-Android Chrome   Bam Cai app hoac menu Install app
-iPhone Safari    Bam Cai app, sau do Share > Add to Home Screen
-```
-
-De trinh duyet Android kich hoat day du service worker va cai PWA, dia chi production can dung HTTPS. Khi phat trien trong LAN bang HTTP, van co the mo dashboard va dieu khien truc tiep tren dien thoai; iPhone Safari co the them shortcut bang **Add to Home Screen**.
-
-Neu chi can chay frontend development truc tiep tren LAN:
-
-```powershell
-cd client
-npm run dev -- --host 0.0.0.0
-```
-
-Sau do mo `http://<IP-LAN>:5173`. Frontend tu doi dia chi API tu `localhost` sang IP cua may chay server.
-
 Firmware:
 
 1. Cai thu vien Arduino: `PubSubClient`.

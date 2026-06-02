@@ -13,7 +13,7 @@ export default function ControlPanel({ sendingCommand, onSendCommand, activeMode
   const controlsDisabled = sendingCommand || !canControl;
 
   return (
-    <div className="glass-panel p-4 sm:p-6">
+    <div className="glass-panel p-6">
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h3 className="font-display text-xl font-semibold uppercase tracking-[0.18em] text-slate-900 dark:text-slate-100">

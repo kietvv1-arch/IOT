@@ -23,7 +23,7 @@ export default function RealtimeChart({ history }) {
   }));
 
   return (
-    <div className="glass-panel p-4 sm:p-6">
+    <div className="glass-panel p-6">
       <div className="mb-5 flex items-center justify-between gap-4">
         <div>
           <h3 className="font-display text-xl font-semibold uppercase tracking-[0.18em] text-slate-900 dark:text-slate-100">
@@ -32,7 +32,7 @@ export default function RealtimeChart({ history }) {
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Wind speed, light intensity and rain state in one rolling stream.</p>
         </div>
       </div>
-      <div className="h-[260px] sm:h-[320px]">
+      <div className="h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData}>
             <CartesianGrid stroke="rgba(148, 163, 184, 0.12)" strokeDasharray="4 4" />
