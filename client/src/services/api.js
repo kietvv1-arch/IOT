@@ -58,6 +58,10 @@ const api = axios.create({
   timeout: 8000
 });
 
+const createAuthHeaders = (token) => ({
+  Authorization: `Bearer ${token}`
+});
+
 const requestWithFallback = async (request) => {
   let lastError;
 
@@ -78,13 +82,35 @@ const requestWithFallback = async (request) => {
   throw lastError;
 };
 
-export const fetchSystemState = async () => {
-  const response = await requestWithFallback(() => api.get("/state"));
+export const login = async ({ username, password }) => {
+  const response = await requestWithFallback(() => api.post("/auth/login", { username, password }));
   return response.data.data;
 };
 
-export const sendSystemCommand = async (command) => {
-  const response = await requestWithFallback(() => api.post("/control", { command }));
+export const fetchSystemState = async (token) => {
+  const response = await requestWithFallback(() =>
+    api.get("/state", {
+      headers: createAuthHeaders(token)
+    })
+  );
+  return response.data.data;
+};
+
+export const sendSystemCommand = async (command, token) => {
+  const response = await requestWithFallback(() =>
+    api.post("/control", { command }, {
+      headers: createAuthHeaders(token)
+    })
+  );
+  return response.data;
+};
+
+export const updateSystemSettings = async (settings, token) => {
+  const response = await requestWithFallback(() =>
+    api.put("/settings", settings, {
+      headers: createAuthHeaders(token)
+    })
+  );
   return response.data;
 };
 

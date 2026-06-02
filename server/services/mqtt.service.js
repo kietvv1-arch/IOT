@@ -112,6 +112,32 @@ class MqttService {
     }
   }
 
+  async publishSettings(settings, source = "api") {
+    const payload = JSON.stringify({
+      type: "CONFIG",
+      thresholds: settings.thresholds,
+      source,
+      at: new Date().toISOString()
+    });
+
+    if (!this.client || !this.client.connected) {
+      this.queueCommand({ command: "CONFIG", payload, source });
+      return { queued: true };
+    }
+
+    try {
+      await this.publishRaw(payload);
+      return { queued: false };
+    } catch (error) {
+      this.logger.warn("MQTT settings publish failed, queued for retry", {
+        source,
+        error: error.message
+      });
+      this.queueCommand({ command: "CONFIG", payload, source });
+      return { queued: true };
+    }
+  }
+
   async publishRaw(payload) {
     await new Promise((resolve, reject) => {
       this.client.publish(this.topics.command, payload, { qos: 1, retain: false }, (error) => {

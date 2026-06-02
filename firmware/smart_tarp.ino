@@ -118,6 +118,12 @@
     unsigned long lastCommandMs;
   };
 
+  struct AutoThresholds {
+    float lightDayPercent;
+    float lightNightPercent;
+    float windStrongKmh;
+  };
+
   struct CommandMessage {
     CommandType type;
     char source[16];
@@ -148,6 +154,11 @@
 
   float filteredLightRaw = 0.0f;
   float filteredWindRaw = 0.0f;
+  AutoThresholds autoThresholds = {
+    AppConfig::LIGHT_DAY_THRESHOLD_PERCENT,
+    AppConfig::LIGHT_NIGHT_THRESHOLD_PERCENT,
+    AppConfig::WIND_STRONG_THRESHOLD_KMH
+  };
   char mqttClientId[48] = {0};
 
   const char* modeToString(SystemMode mode) {
@@ -265,6 +276,14 @@
     return copy;
   }
 
+  AutoThresholds copyAutoThresholds() {
+    AutoThresholds copy;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    copy = autoThresholds;
+    xSemaphoreGive(stateMutex);
+    return copy;
+  }
+
   void enqueueCommand(CommandType type, const char* source) {
     if (type == CMD_NONE) {
       return;
@@ -373,6 +392,89 @@
     return payload;
   }
 
+  float clampFloat(float value, float minValue, float maxValue) {
+    if (value < minValue) {
+      return minValue;
+    }
+    if (value > maxValue) {
+      return maxValue;
+    }
+    return value;
+  }
+
+  bool extractJsonFloat(const String& payload, const char* key, float& value) {
+    const String lookup = String("\"") + key + "\"";
+    const int keyIndex = payload.indexOf(lookup);
+    if (keyIndex < 0) {
+      return false;
+    }
+
+    const int colonIndex = payload.indexOf(':', keyIndex + lookup.length());
+    if (colonIndex < 0) {
+      return false;
+    }
+
+    int valueEnd = payload.indexOf(',', colonIndex + 1);
+    const int braceEnd = payload.indexOf('}', colonIndex + 1);
+    if (valueEnd < 0 || (braceEnd >= 0 && braceEnd < valueEnd)) {
+      valueEnd = braceEnd;
+    }
+    if (valueEnd < 0) {
+      valueEnd = payload.length();
+    }
+
+    String numberText = payload.substring(colonIndex + 1, valueEnd);
+    numberText.trim();
+    value = numberText.toFloat();
+    return numberText.length() > 0;
+  }
+
+  bool payloadContainsConfig(const String& payload) {
+    return payload.indexOf("\"type\":\"CONFIG\"") >= 0 || payload.indexOf("\"thresholds\"") >= 0;
+  }
+
+  bool applyConfigMessage(const String& payload) {
+    AutoThresholds updated = copyAutoThresholds();
+    float incomingValue = 0.0f;
+    bool changed = false;
+
+    if (extractJsonFloat(payload, "lightDayPercent", incomingValue)) {
+      updated.lightDayPercent = clampFloat(incomingValue, 0.0f, 100.0f);
+      changed = true;
+    }
+    if (extractJsonFloat(payload, "lightNightPercent", incomingValue)) {
+      updated.lightNightPercent = clampFloat(incomingValue, 0.0f, 100.0f);
+      changed = true;
+    }
+    if (extractJsonFloat(payload, "windStrongKmh", incomingValue)) {
+      updated.windStrongKmh = clampFloat(incomingValue, 0.0f, 120.0f);
+      changed = true;
+    }
+
+    if (!changed) {
+      return false;
+    }
+
+    if (updated.lightNightPercent >= updated.lightDayPercent) {
+      Serial.println("[CONFIG] Ignored thresholds: night light must be lower than day light");
+      return false;
+    }
+
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    autoThresholds = updated;
+    runtimeState.statusDirty = true;
+    runtimeState.sensorDirty = true;
+    xSemaphoreGive(stateMutex);
+
+    Serial.printf(
+      "[CONFIG] Thresholds updated day=%.1f night=%.1f wind=%.1f\n",
+      updated.lightDayPercent,
+      updated.lightNightPercent,
+      updated.windStrongKmh
+    );
+    return true;
+  }
+
   CommandType parseCommandType(String payload) {
     payload = extractCommandToken(payload);
     payload.toUpperCase();
@@ -396,12 +498,18 @@
   }
 
   void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    char buffer[160] = {0};
+    char buffer[384] = {0};
     const unsigned int safeLength = length >= sizeof(buffer) ? sizeof(buffer) - 1 : length;
     memcpy(buffer, payload, safeLength);
     buffer[safeLength] = '\0';
 
     if (strcmp(topic, AppConfig::TOPIC_COMMAND) == 0) {
+      const String payloadText(buffer);
+      if (payloadContainsConfig(payloadText)) {
+        applyConfigMessage(payloadText);
+        return;
+      }
+
       const CommandType commandType = parseCommandType(String(buffer));
       enqueueCommand(commandType, "mqtt");
     }
@@ -657,6 +765,7 @@
   void evaluateAutomaticLogic(unsigned long now) {
     const SensorSnapshot sensors = copySensorState();
     const RuntimeSnapshot runtime = copyRuntimeState();
+    const AutoThresholds thresholds = copyAutoThresholds();
 
     if (runtime.mode != MODE_AUTO) {
       return;
@@ -670,11 +779,19 @@
     runtimeState.lastAutoEvalMs = now;
     xSemaphoreGive(stateMutex);
 
-    const bool strongWind = sensors.windSpeed >= AppConfig::WIND_STRONG_THRESHOLD_KMH;
-    const bool sunny = sensors.lightPercent >= AppConfig::LIGHT_DAY_THRESHOLD_PERCENT;
+    const bool strongWind = sensors.windSpeed >= thresholds.windStrongKmh;
+    const bool sunny = sensors.lightPercent >= thresholds.lightDayPercent;
+    const bool shouldCloseForNight = sensors.isNight && !sensors.rainDetected;
     const bool shouldOpen = sensors.rainDetected || sunny;
 
     if (strongWind) {
+      if (runtime.tarpState != TARP_CLOSED && runtime.tarpState != TARP_CLOSING) {
+        beginCloseMotion(now);
+      }
+      return;
+    }
+
+    if (shouldCloseForNight) {
       if (runtime.tarpState != TARP_CLOSED && runtime.tarpState != TARP_CLOSING) {
         beginCloseMotion(now);
       }
@@ -705,13 +822,14 @@
         const float lightPercent = computeLightPercent(static_cast<uint16_t>(filteredLightRaw));
         const float windVoltage = (filteredWindRaw / 4095.0f) * 3.3f;
         const float windSpeed = computeWindSpeed(windVoltage);
+        const AutoThresholds thresholds = copyAutoThresholds();
 
         SensorSnapshot current = copySensorState();
         bool isNight = current.isNight;
         if (isNight) {
-          isNight = lightPercent < AppConfig::LIGHT_DAY_THRESHOLD_PERCENT;
+          isNight = lightPercent < thresholds.lightDayPercent;
         } else {
-          isNight = lightPercent <= AppConfig::LIGHT_NIGHT_THRESHOLD_PERCENT;
+          isNight = lightPercent <= thresholds.lightNightPercent;
         }
 
         xSemaphoreTake(stateMutex, portMAX_DELAY);

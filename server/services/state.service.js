@@ -45,6 +45,15 @@ class StateService extends EventEmitter {
           lastSeenAt: null
         }
       },
+      settings: {
+        thresholds: {
+          lightDayPercent: 62,
+          lightNightPercent: 35,
+          windStrongKmh: 18
+        },
+        updatedAt: null,
+        updatedBy: null
+      },
       lastCommand: null,
       history: []
     };
@@ -65,6 +74,36 @@ class StateService extends EventEmitter {
 
     const count = Math.max(1, Number(limit));
     return this.state.history.slice(-count);
+  }
+
+  updateSettings(settings, source = "system") {
+    const thresholds = {
+      ...this.state.settings.thresholds,
+      ...(settings?.thresholds || settings || {})
+    };
+
+    const lightDayPercent = this.extractBoundedNumber(thresholds.lightDayPercent, 0, 100, this.state.settings.thresholds.lightDayPercent);
+    const lightNightPercent = this.extractBoundedNumber(thresholds.lightNightPercent, 0, 100, this.state.settings.thresholds.lightNightPercent);
+    const windStrongKmh = this.extractBoundedNumber(thresholds.windStrongKmh, 0, 120, this.state.settings.thresholds.windStrongKmh);
+
+    if (lightNightPercent >= lightDayPercent) {
+      const error = new Error("Night light threshold must be lower than day light threshold");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    this.state.settings = {
+      thresholds: {
+        lightDayPercent,
+        lightNightPercent,
+        windStrongKmh
+      },
+      updatedAt: new Date().toISOString(),
+      updatedBy: source
+    };
+
+    this.emitUpdate("settings");
+    return this.cloneState().settings;
   }
 
   updateConnection(path, partial) {
@@ -228,6 +267,15 @@ class StateService extends EventEmitter {
     }
 
     return 0;
+  }
+
+  extractBoundedNumber(value, min, max, fallback) {
+    const parsed = Number(value);
+    if (Number.isNaN(parsed)) {
+      return fallback;
+    }
+
+    return Math.min(max, Math.max(min, parsed));
   }
 
   normalizeTarpState(value) {

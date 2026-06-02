@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { createRealtimeSocket } from "../services/socket";
 
-export default function useRealtimeSocket({ onStateUpdate, onCommandAck }) {
-  const [socket] = useState(() => createRealtimeSocket());
+export default function useRealtimeSocket({ token, onStateUpdate, onCommandAck, onAuthError }) {
   const [connected, setConnected] = useState(false);
   const stateUpdateRef = useRef(onStateUpdate);
   const commandAckRef = useRef(onCommandAck);
+  const authErrorRef = useRef(onAuthError);
 
   useEffect(() => {
     stateUpdateRef.current = onStateUpdate;
     commandAckRef.current = onCommandAck;
-  }, [onStateUpdate, onCommandAck]);
+    authErrorRef.current = onAuthError;
+  }, [onStateUpdate, onCommandAck, onAuthError]);
 
   useEffect(() => {
+    if (!token) {
+      return undefined;
+    }
+
+    const socket = createRealtimeSocket(token);
+
     socket.connect();
 
     socket.on("connect", () => setConnected(true));
@@ -22,15 +29,18 @@ export default function useRealtimeSocket({ onStateUpdate, onCommandAck }) {
     socket.on("command:ack", (payload) => {
       commandAckRef.current?.(payload);
     });
+    socket.on("auth:error", (payload) => {
+      authErrorRef.current?.(payload);
+    });
 
     return () => {
       socket.removeAllListeners();
       socket.disconnect();
+      setConnected(false);
     };
-  }, [socket]);
+  }, [token]);
 
   return {
-    connected,
-    socket
+    connected
   };
 }

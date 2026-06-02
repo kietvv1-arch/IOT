@@ -24,8 +24,11 @@ const resolveSocketUrl = () => {
   return configuredUrl;
 };
 
-export const createRealtimeSocket = () =>
+export const createRealtimeSocket = (token) =>
   io(resolveSocketUrl(), {
+    auth: {
+      token
+    },
     autoConnect: false,
     transports: ["websocket", "polling"]
   });

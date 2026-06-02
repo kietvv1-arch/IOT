@@ -15,10 +15,12 @@ import RealtimeChart from "../components/RealtimeChart";
 import ControlPanel from "../components/ControlPanel";
 import ConnectionPanel from "../components/ConnectionPanel";
 import LoadingScreen from "../components/LoadingScreen";
+import ThresholdSettingsPanel from "../components/ThresholdSettingsPanel";
 import useDarkMode from "../hooks/useDarkMode";
 import useRealtimeSocket from "../hooks/useRealtimeSocket";
-import { fetchSystemState, sendSystemCommand } from "../services/api";
+import { fetchSystemState, sendSystemCommand, updateSystemSettings } from "../services/api";
 import { formatWind, toPercent } from "../utils/formatters";
+import { hasPermission, PERMISSIONS } from "../utils/permissions";
 
 const initialState = {
   mode: "AUTO",
@@ -39,15 +41,28 @@ const initialState = {
     esp32: { connected: false, brokerUrl: null, commandTopic: null, stateTopic: null, lastConnectedAt: null, lastDisconnectedAt: null },
     device: { online: false, wifiConnected: false, rssi: null, lastSeenAt: null }
   },
+  settings: {
+    thresholds: {
+      lightDayPercent: 62,
+      lightNightPercent: 35,
+      windStrongKmh: 18
+    },
+    updatedAt: null,
+    updatedBy: null
+  },
   lastCommand: null,
   history: []
 };
 
-export default function DashboardPage() {
+export default function DashboardPage({ auth, onLogout }) {
   const [systemState, setSystemState] = useState(initialState);
   const [isLoading, setIsLoading] = useState(true);
   const [sendingCommand, setSendingCommand] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const { isDark, toggleTheme } = useDarkMode();
+  const role = auth.user.role;
+  const canControlTarp = hasPermission(role, PERMISSIONS.CONTROL_TARP);
+  const canConfigureSystem = hasPermission(role, PERMISSIONS.CONFIGURE_SYSTEM);
 
   const onStateUpdate = (nextState) => {
     setSystemState((current) => ({
@@ -57,38 +72,73 @@ export default function DashboardPage() {
   };
 
   const { connected: socketConnected } = useRealtimeSocket({
+    token: auth.token,
     onStateUpdate,
     onCommandAck: (payload) => {
       if (!payload.success) {
         toast.error(payload.message || "Socket command failed");
       }
+    },
+    onAuthError: (payload) => {
+      toast.error(payload.message || "Socket authentication failed");
+      onLogout();
     }
   });
 
   useEffect(() => {
     const load = async () => {
       try {
-        const data = await fetchSystemState();
+        const data = await fetchSystemState(auth.token);
         setSystemState(data);
       } catch (error) {
         toast.error(error.response?.data?.message || "Failed to fetch system state");
+        if (error.response?.status === 401) {
+          onLogout();
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     load();
-  }, []);
+  }, [auth.token, onLogout]);
 
   const handleSendCommand = async (command) => {
+    if (!canControlTarp) {
+      toast.error("Current role does not have permission to control the tarp");
+      return;
+    }
+
     try {
       setSendingCommand(true);
-      const response = await sendSystemCommand(command);
+      const response = await sendSystemCommand(command, auth.token);
       toast.success(response.message);
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to send command");
+      if (error.response?.status === 401) {
+        onLogout();
+      }
     } finally {
       setSendingCommand(false);
+    }
+  };
+
+  const handleSaveSettings = async (settings) => {
+    try {
+      setSavingSettings(true);
+      const response = await updateSystemSettings(settings, auth.token);
+      setSystemState((current) => ({
+        ...current,
+        settings: response.data
+      }));
+      toast.success(response.message);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to save settings");
+      if (error.response?.status === 401) {
+        onLogout();
+      }
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -96,16 +146,18 @@ export default function DashboardPage() {
     return <LoadingScreen />;
   }
 
-  const { sensors, tarp, motor, connections, mode, history, lastCommand } = systemState;
+  const { sensors, tarp, motor, connections, mode, history, lastCommand, settings } = systemState;
 
   return (
-    <main className="relative z-10 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="relative z-10 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <HeaderBar
           isDark={isDark}
           toggleTheme={toggleTheme}
           socketConnected={socketConnected}
           lastSeenAt={connections.device.lastSeenAt}
+          user={auth.user}
+          onLogout={onLogout}
         />
 
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -139,20 +191,23 @@ export default function DashboardPage() {
           />
         </section>
 
-        <section className="mt-6 grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-          <RealtimeChart history={history} />
-          <div className="grid gap-6">
-            <WindGauge value={sensors.windSpeed} />
-            <ConnectionPanel connections={connections} socketConnected={socketConnected} />
-          </div>
-        </section>
-
         <section className="mt-6 grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-          <ControlPanel
-            sendingCommand={sendingCommand}
-            onSendCommand={handleSendCommand}
-            activeMode={mode}
-          />
+          <div className="grid gap-6">
+            <ControlPanel
+              sendingCommand={sendingCommand}
+              onSendCommand={handleSendCommand}
+              activeMode={mode}
+              role={role}
+              canControl={canControlTarp}
+            />
+            {canConfigureSystem ? (
+              <ThresholdSettingsPanel
+                settings={settings}
+                saving={savingSettings}
+                onSave={handleSaveSettings}
+              />
+            ) : null}
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <StatusCard
               title="Wind Speed"
@@ -182,6 +237,14 @@ export default function DashboardPage() {
               tone={connections.device.wifiConnected ? "cyan" : "red"}
               icon={<SignalIcon />}
             />
+          </div>
+        </section>
+
+        <section className="mt-6 grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
+          <RealtimeChart history={history} />
+          <div className="grid gap-6">
+            <WindGauge value={sensors.windSpeed} />
+            <ConnectionPanel connections={connections} socketConnected={socketConnected} />
           </div>
         </section>
       </div>

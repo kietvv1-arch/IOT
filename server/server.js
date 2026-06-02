@@ -1,6 +1,8 @@
 require("dotenv").config();
 
 const http = require("http");
+const fs = require("fs");
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const createSystemController = require("./controllers/system.controller");
@@ -17,7 +19,7 @@ const bootstrap = async () => {
   const stateService = new StateService();
   const mqttService = new MqttService({ stateService, logger });
   const controlService = new ControlService({ commandTransport: mqttService, stateService, logger });
-  const controller = createSystemController({ stateService, controlService });
+  const controller = createSystemController({ stateService, controlService, settingsTransport: mqttService });
 
   const allowedOrigins = String(process.env.CORS_ORIGIN || "*")
     .split(",")
@@ -56,6 +58,21 @@ const bootstrap = async () => {
   });
 
   app.use("/api", createSystemRoutes({ controller }));
+
+  const clientDistPath = path.join(__dirname, "..", "client", "dist");
+  const clientIndexPath = path.join(clientDistPath, "index.html");
+
+  if (fs.existsSync(clientIndexPath)) {
+    app.use(express.static(clientDistPath));
+    app.get("*", (req, res, next) => {
+      if (req.path.startsWith("/api") || req.path.startsWith("/socket.io")) {
+        next();
+        return;
+      }
+
+      res.sendFile(clientIndexPath);
+    });
+  }
 
   app.use((req, res) => {
     res.status(404).json({
